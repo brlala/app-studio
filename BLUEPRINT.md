@@ -453,7 +453,7 @@ Text colours have at least 4.5:1 contrast on every surface. The five chart colou
 | `signed(value, format = formatNumber)` | `signed(3.2, formatPercent)` → `+3.20%`. The sign follows the rounded text, so anything that shows as zero has no sign |
 | `formatTime(value)` | `14:32:07` |
 | `formatClock(value)` | `14:32` |
-| `formatDay(value)` | `22 Dec`. A date without a time, such as `2026-12-22`, is that day everywhere. JavaScript alone reads it as midnight UTC, which is the day before in New York |
+| `formatDay(value)` | `22 Dec`, always with two digits, so the 5th is `05 Dec`. A date without a time, such as `2026-12-22`, is that day everywhere. JavaScript alone reads it as midnight UTC, which is the day before in New York |
 
 ## 7. Components
 
@@ -496,7 +496,7 @@ Shared by several of them:
 - Popups (menus, selects, tooltips, the command list) are `bg-raised` with a `border-line-strong` border and `shadow-overlay`, at `z-50`. Drawers and dialogs are also at `z-50`. Toasts are at `z-60`, and tooltips at `z-70` so they also show over a toast.
 - Missing values show a dash (`—`), with "No data" for screen readers.
 - In `DataGrid`, `BarChart` and `Meter`, text that can be cut short has the full text in its `title` attribute. Elsewhere it just ends in an ellipsis.
-- Defaults the types don't show: `size` is `md`, `side` is `right`, `align` is `start` and `formatValue` is `formatNumber`. `CommandBar`'s placeholder is "Search or run a command", and `SelectField`'s is "Select an option".
+- Defaults the types don't show: `size` is `md`, `side` is `right`, `align` is `start`, `direction` is `row`, and `formatValue` is `formatNumber`, except in `TimeSeriesChart`, which picks the decimals to suit the scale. `CommandBar`'s placeholder is "Search or run a command", and `SelectField`'s is "Select an option".
 
 ### AppShell
 
@@ -528,7 +528,7 @@ export function AppShell(props: AppShellProps)
 ```
 
 - 36px top bar: name in amber, navigation links, then the command bar and `status` on the right. The current link is amber with an amber line under it.
-- The bar uses container queries. Below 768px the links become a menu button labelled with the current screen, or "Go to" if there is none. Below 512px that button shows only its icon, and the name is hidden from view.
+- The bar uses container queries. Below 768px the links become a menu button labelled with the current screen, or "Go to" if there is none. Below 512px that button shows only its icon, and the name is hidden from view. In the menu, the current screen has "Current" at its right, and screen readers hear the button as "Screens, now on Blotter".
 - The longest matching path is the current one, so `/orders/new` doesn't also mark `/orders`. `/` only matches itself.
 - Adds a "Go to" command for each screen, which also moves focus to `main`.
 - Sets the browser title to "Blotter - Desk Monitor" and gives each screen a visually hidden `h1`. On an address that isn't in `nav`, both are just the app's name.
@@ -702,9 +702,10 @@ interface Sort {
 export function DataGrid<Row>(props: DataGridProps<Row>)
 ```
 
+- Only the rows on screen are in the page, so `aria-rowcount` gives the full count, including the header and total rows, and each row has its real `aria-rowindex`.
 - Header, rows and totals are all exactly 24px tall. The header sticks to the top and totals to the bottom. Columns without a width share the space that's left, down to 120px, then the grid scrolls sideways.
-- Clicking a heading sorts ascending, then descending, and scrolls to the top. Text sorts naturally, so "T-9" comes before "T-10". Missing values are always last.
-- One row is in the Tab order. Arrow keys, Page Up, Page Down, Home and End move focus and select. Enter opens. Space selects. Keys pressed in a row's menu are ignored.
+- Clicking a heading sorts ascending, then descending, and scrolls to the top. Text sorts naturally, so "T-9" comes before "T-10". Missing values are always last. Null, undefined, NaN and an empty string all count as missing.
+- One row is in the Tab order. Arrow keys, Page Up, Page Down, Home and End move focus and select. Enter opens, or selects if there is no `onOpen`. Space selects. Keys pressed in a row's menu are ignored.
 - Focus and selection follow the row's key when data refreshes or the sort changes. If the row is gone, the row now in its place takes focus. If no rows are left, or the whole grid goes away, it calls `rescueFocus`. The focused row stays rendered while scrolled out of view. If a refresh moves it while it's in view, the grid scrolls along with it. Switch off the browser's own version of that with `overflow-anchor: none`.
 - When `selectedKey` changes, the grid scrolls to that row and makes it the Tab stop. If another row had focus, focus moves along. None of this happens if the grid itself reported that row through `onSelect` in the last 2 seconds. An app that keeps the selection in the URL answers late, and following an old answer would pull the user back while they hold an arrow key.
 - The selected row has an amber tint and a 2px amber bar at its left edge.
@@ -834,10 +835,10 @@ export function Skeleton(props: SkeletonProps)
 ```
 
 - First load: 8 pulsing skeleton rows, announced as "Loading positions".
-- First load failed: "Couldn't load positions", the error's message and a Retry button. TanStack Query clears `error` as soon as a new attempt starts, so `errorUpdateCount` is what keeps this up while retrying. The message then reads "Trying again."
-- Later refresh failed: the data stays, with a strip above it saying "Showing earlier data from 22 Dec, 14:32:07" and a Retry button. The element structure doesn't change, so scroll position and sorting survive.
+- First load failed: "Couldn't load positions", the error's message and a Retry button. TanStack Query clears `error` as soon as a new attempt starts, so `errorUpdateCount` is what keeps this up while retrying. The message then reads "Trying again." If the error has no message, it says "Check your connection, then try again." This is a `role="alert"`, so it's read out at once.
+- Later refresh failed: the data stays, with a strip above it saying "Showing earlier data from 22 Dec, 14:32:07" and a Retry button. The element structure doesn't change, so scroll position and sorting survive. Hovering the strip shows the error's message in a `title`. Its text is an `<output>`, where screen readers also hear "Couldn't refresh positions."
 - After a retry, it calls `rescueFocus`, because the button may be gone.
-- `empty` defaults to "No positions".
+- `empty` defaults to "No positions". The description of an `EmptyState` is cut after four lines.
 - Fills its parent. Straight inside a flex column it's only as tall as its content (`basis-[content]`).
 
 ### TimeSeriesChart
@@ -888,8 +889,9 @@ export function TimeSeriesChart(props: TimeSeriesChartProps)
 - 2px lines in the theme's series colours. Each also has its own dash pattern: solid, `10 4`, `2 4`, `10 4 2 4`, `5 4`. The reference line is `6 4` in `ink-2`.
 - A legend appears for two or more series, or with a reference line. Its keys show the same dash patterns, and it also gives the reference line's value.
 - Value ticks step by 1, 2 or 5 times a power of ten, with 2 to 8 of them depending on height, and never two with the same text. The scale has 6% padding and doesn't have to start at zero. The default format has one decimal more than the ticks need, or just as many if every value is whole, so a price of 412.37 isn't shown as 412.
-- Time ticks fall on round local times: seconds up to hours, days, Mondays, months, years. Labels don't overlap or run off the edges. The crosshair and table show times in more detail: `14:32:07` for data within a day, `22 Dec 2026` for daily points, otherwise `22 Dec 14:32`.
-- Pointing at the chart shows a crosshair and a box with the reference value and every series' latest value at that time. The box moves to the other side past halfway.
+- With more than five series it draws the first five, and the legend ends with "2 more not shown".
+- Time ticks fall on round local times: seconds up to hours, days, Mondays, months, years. They read `14:32:07` for steps under a minute, `14:32` under a day, with the date (`22 Dec`) in place of `00:00`, then `22 Dec`, `Dec 2026` and `2026`. Labels don't overlap or run off the edges. The crosshair and table show times in more detail: `14:32:07` for data within a day, `22 Dec 2026` for daily points, otherwise `22 Dec 14:32`.
+- Pointing at the chart shows a crosshair and a box with the reference value and every series' latest value at that time. If a value is from an earlier time than the crosshair, the box says so after the series' name: "Credit desk at 14:31:50". The box moves to the other side past halfway. On touch screens, dragging sideways moves the crosshair and swiping up or down still scrolls (`touch-action: pan-y`).
 - A visually hidden range slider gives keyboard users the same thing: arrow keys step through time and each step is read out. Focus starts at the latest point, and the mark goes when focus leaves. Clicking the chart focuses it and keeps that moment marked. The first Escape clears the mark and goes no further, so only a second one closes a drawer.
 - Screen readers also get a data table, sampled to 200 rows.
 - Handles gaps (NaN), one point, flat lines, series that start late, unsorted points and no data ("No data to show").
@@ -957,6 +959,8 @@ export function Meter(props: MeterProps)
 
 - Blue normally, yellow with a triangle and "Warning", red with an octagon and "Breach". `warnAt` is 0.8 and `breachAt` is 1 by default, and reaching the value counts.
 - Shows "8.8M of 10.0M" and the percentage. Percentages round down, so 99.6% never reads as 100%, but anything above zero and under 1% reads "<1%". Over the limit, the bar stays full and the number keeps counting. Any use of a zero limit is a breach and reads "Over".
+- With `hideLabel`, the warning or breach icon still shows, between the bar and the percentage. Its space is kept when there is none, so that bars in a column are equally long.
+- Screen readers hear all of it, such as "88% used, 8.8M of 10.0M, Warning", also with `hideLabel`. If the value or limit is missing, "No data" shows in place of the amounts and a dash in place of the percentage.
 
 ### Button
 
@@ -982,7 +986,8 @@ export interface IconButtonProps extends Omit<ButtonProps, 'children' | 'icon'> 
 - `variant`: `default` (bordered), `primary` (solid amber, one per screen), `ghost` (no border) and `danger` (red). `IconButton` defaults to `ghost`.
 - `size`: `md` is 28px tall, `sm` is 24px.
 - `type` defaults to `button`, so buttons in forms don't submit by accident.
-- `loading` shows a spinner and ignores clicks, but uses `aria-disabled` instead of `disabled`, because a disabled button loses keyboard focus.
+- `loading` shows a spinner and ignores clicks, but uses `aria-disabled` instead of `disabled`, because a disabled button loses keyboard focus. `aria-disabled` alone doesn't stop anything, so while loading the click handler calls `preventDefault` and `stopPropagation`. That also stops a submit button from submitting its form. The order ticket relies on it: without it, a second click places the order twice.
+- Disabled and loading buttons are grey, whatever the variant, and the spinner takes the place of the icon. The tooltip of an `IconButton` appears after 400ms.
 
 ### Menu
 
@@ -1020,7 +1025,7 @@ export interface MenuProps {
 export function Menu(props: MenuProps)
 ```
 
-- Doesn't block the page. An empty menu says "No actions available".
+- Doesn't block the page. An empty menu says "No actions available". A heading with no actions after it is dropped. If any action has an icon, the others leave room for one, so the labels line up.
 - Events inside the menu don't reach the element that rendered it, so a menu in a table row doesn't select the row. Clicks on the trigger do, and `DataGrid` ignores those itself.
 
 ### Segmented
@@ -1078,9 +1083,12 @@ export interface CommandBarProps {
 export function CommandBar(props: CommandBarProps)
 ```
 
+- The bar is 28px tall and 288px wide. In the top bar it can shrink to 160px, or 80px when the links are a menu. Its list lines up with the right edge. It's at least 416px wide even when the bar is narrower, unless the screen is, and at most 416px tall. The shortcut keys are hidden while the bar has focus or is under 256px wide.
 - Ctrl+K, or Cmd+K on a Mac, focuses the first command bar on the page and shows the keys inside it. It does nothing while a modal dialog covers the page. A single-character shortcut such as `/` isn't offered, because it gets in the way of speech input.
 - Every word typed must appear in the label, hint or keywords. Matches at the start of the label come first, then the start of a word, then anywhere in the label, then the hint and keywords. With several words, each adds its own level and the lowest total wins. Shows the best 50, grouped, with the group of the best match first. If there are more, a line below says "Showing 50 of 2,400. Type more to narrow the list."
 - Opens on the shortcut or a click, with the first 50 commands and nothing highlighted. Once something is typed, the first match is highlighted, so Enter runs it. Running a command clears the box and returns focus to where it was before the shortcut. Then the command runs. Escape also returns focus. If the user clicked or tabbed into the box, focus stays there.
+- Closing the list in any other way, such as with Escape or a click elsewhere, also clears the box. Enter with nothing highlighted does nothing: the list stays open and the text stays.
+- With no match, the list says: Nothing matches "xyz". Check the spelling or try a shorter word. Without any commands, it says "There is nothing to search here yet."
 - The highlighted option has a tint and a focus outline.
 
 ### Field
@@ -1160,9 +1168,10 @@ export function SwitchField(props: SwitchFieldProps)
 ```
 
 - Label above (12px), 28px control, then the hint. An error replaces the hint and has an icon. Required fields have an asterisk.
-- `NumberField` is right-aligned and formats as `en-US`. It shows its own error when the value is outside `min` or `max`, but still passes the value on, so forms must check it. The error for `min` waits until focus leaves, because "5" on the way to "500" isn't a mistake. If `min` is 0 or more, the minus key does nothing. Arrow keys step by `step`, or 1. With Shift it's ten steps. With Alt it's one step, because Base UI's own 0.1 makes no sense for shares.
+- `NumberField` is right-aligned and formats as `en-US`. It shows its own error when the value is outside `min` or `max`, but still passes the value on, so forms must check it. The error for `min` waits until focus leaves, because "5" on the way to "500" isn't a mistake. If `min` is 0 or more, the minus key does nothing. Arrow keys step by `step`, or 1. With Shift it's ten steps. With Alt it's one step, because Base UI's own 0.1 makes no sense for shares. The messages are "Enter 25,000 or less" and "Enter 0 or more", and a disabled field shows neither. The minus and plus buttons sit together at the right end, after the suffix, and are read as "Decrease Quantity" and "Increase Quantity".
+- In a form without `noValidate`, the browser's own message shows where `error` would. Without a `step`, give Base UI `step="any"` and set only the arrow key steps to 1, or such a form refuses decimals.
 - `SwitchField` has its label to the right of the switch. When on, the switch is off-white with the thumb on the right, not amber.
-- `SelectField` is for longer lists, and scrolls after about 320px.
+- `SelectField` is for longer lists, and scrolls after about 320px. The list opens below the field, not over it (`alignItemWithTrigger={false}`), is at least as wide as the field and doesn't block the page. Long options wrap, the chosen one has an amber tick, and an empty list says "No options available".
 
 ### Drawer
 
@@ -1270,7 +1279,7 @@ export function ConfirmDialog(props: ConfirmDialogProps)
 - The backdrop has `forceRender`, so that a dialog opened from a drawer also dims and covers the drawer.
 - When it closes, focus returns to what opened it. If that's gone, Base UI tries the element that had focus before it, and `rescueFocus` is the last resort.
 - While closing, it keeps its last content and ignores input, because the record it shows is often cleared at that moment.
-- `ConfirmDialog` can't be closed by clicking outside. While `onConfirm` is running, it shows progress and can't be closed. If that fails, it stays open and shows the error, or "Something went wrong. Try again." if it has no message. `cancelLabel` is "Go back" by default.
+- `ConfirmDialog` can't be closed by clicking outside. While `onConfirm` is running, it shows progress and can't be closed. If that fails, it stays open and shows the error, or "Something went wrong. Try again." if it has no message. The error goes on the next try and once the dialog has closed, so an old one never shows when it opens again. `cancelLabel` is "Go back" by default.
 
 ### Toast
 
@@ -1300,9 +1309,11 @@ export function useToast(): ToastApi
 export function ToastProvider(props: { children: ReactNode })
 ```
 
-- Bottom right, up to four at once. Older ones are hidden until there's room, so an error is never lost. Moves up when a drawer on the right has a row of buttons there. That's what the `data-drawer-actions` attribute is for.
+- Bottom right, with the newest at the bottom, up to four at once. Older ones are hidden until there's room, so an error is never lost. Moves up when a drawer on the right has a row of buttons there. That's what the `data-drawer-actions` attribute is for.
 - Success and info close after 5 seconds. Errors, and anything with an action, stay until dismissed. When one goes, it calls `rescueFocus`.
 - Escape in a toast closes only the toast, not a drawer behind it.
+- Switch off Base UI's swipe to dismiss with `swipeDirection={[]}`, so that people can select an error message and copy it. Long detail text scrolls after 128px.
+- Without a provider, `useToast` throws "useToast needs a <ToastProvider> above it. Add one around the app."
 - The close button needs `aria-hidden={false}`. Base UI hides it from screen readers while toasts are stacked, but here they are always shown in full.
 
 ## 8. Gallery and demos
@@ -1317,7 +1328,7 @@ export interface GalleryProps {
 }
 ```
 
-The left side lists the components by group, from `components.json`. The right side shows the chosen one's name, summary, import line with a "Copy import" button, and its demo. Demos are loaded on demand with `import.meta.glob('./*.demo.tsx')`. A demo that crashes shows its error without taking the page down. An unknown name says so and asks the user to pick from the list.
+The left side lists the components by group, from `components.json`. The right side shows the chosen one's name, summary, import line with a "Copy import" button, and its demo. Beside the button, a message says "Copied", or "Couldn't copy. Select the text instead." if the browser refuses. One click on the import line selects all of it. When the gallery is narrower than 768px, the list sits above the component, at most 192px tall, and scrolls inside. Choosing another component starts it at the top. Demos are loaded on demand with `import.meta.glob('./*.demo.tsx')`. A demo that crashes shows its error without taking the page down. A component without one says "No demo yet. Add one in src/ui/<file>.demo.tsx." An unknown name says so and asks the user to pick from the list.
 
 Each `<component>.demo.tsx` has a default export made of `DemoGroup`s. Demos double as examples for agents, so they use realistic data and cover the difficult cases. The `AppShell` demo has a router of its own with in-memory history, so its links don't leave the gallery.
 
@@ -1357,7 +1368,7 @@ Only prices, positions, trades, orders and limits are worked out in code, in `da
 
 ### The endpoint files
 
-The format, from `adding-endpoints.md` in the skill (exact):
+The format is described in `adding-endpoints.md`, in the skill (exact):
 
 `````md
 # Add endpoints to the list
@@ -1534,32 +1545,183 @@ Adds a note to a counterparty and returns it.
 Errors: 422 with `field` set to `text` if it's empty. Afterwards, refresh `/api/counterparties/{id}`.
 ````
 
-The other files have no JSON block, because `data.ts` answers them. Each has the heading, what it returns, its inputs, the TypeScript type from section 10, the errors, how often to refresh, and what to refresh after a change.
+The other files have no JSON block, because `data.ts` answers them. They have the TypeScript type and the notes an agent needs instead. All exact:
+
+`endpoints/quotes.md`
+
+````md
+# GET /api/quotes
+
+Latest price for every instrument the firm trades. No inputs. Refresh every 5 seconds.
+
+```ts
+interface Quote {
+  symbol: string
+  name: string
+  sector: string
+  last: number
+  prevClose: number
+  change: number // last - prevClose
+  changePct: number // percentage points: 1.25 means 1.25%
+  bid: number
+  ask: number
+  volume: number // shares since the previous close
+  updatedAt: string // ISO time
+}
+type Response = Quote[]
+```
+````
+
+`endpoints/price-history.md`
+
+````md
+# GET /api/quotes/{symbol}/history
+
+Past prices for one instrument, oldest first. The last point is the current price.
+
+- `symbol` (path, required): such as `HLDN`
+- `range` (query, default `1D`): `1D`, `1W`, `1M`, `6M` or `1Y`
+
+```ts
+interface PriceHistory {
+  symbol: string
+  range: '1D' | '1W' | '1M' | '6M' | '1Y'
+  prevClose: number
+  points: { t: number; value: number }[] // t is milliseconds. 280 to 370 points
+}
+```
+
+The points fit `TimeSeriesChart` as they are. Errors: 404 for an unknown symbol, 400 for an unknown range.
+````
+
+`endpoints/positions.md`
+
+````md
+# GET /api/positions
+
+Every open position, one per desk and instrument, plus any closed today. No inputs. Refresh every 5 seconds while showing live prices, or every minute if you only need what is held.
+
+```ts
+interface Position {
+  id: string // "Cash Equities:HLDN"
+  symbol: string // two desks can hold the same symbol, so use id as the key
+  name: string
+  sector: string
+  desk: string
+  quantity: number // negative when short, 0 when closed today
+  avgCost: number
+  last: number
+  marketValue: number // negative when short
+  dayPnl: number // since the previous close
+  unrealisedPnl: number // since the position was opened
+}
+type Response = Position[]
+```
+
+There is no totals endpoint. Add up the positions. Include closed ones, because their profit still counts towards the day, but leave them out of lists of open positions.
+````
+
+`endpoints/trades.md`
+
+````md
+# GET /api/trades
+
+Today's orders and trades, newest first. A few hundred rows. Refresh every 5 seconds.
+
+- `symbol` (query, optional): only this instrument
+
+```ts
+interface Trade {
+  id: string // "T-104420"
+  time: string // ISO time
+  symbol: string
+  name: string
+  side: 'Buy' | 'Sell'
+  type: 'Market' | 'Limit'
+  quantity: number
+  filled: number // shares traded so far
+  price: number // limit price while open, fill price once filled
+  desk: string
+  trader: string
+  status: 'Working' | 'Partly filled' | 'Filled' | 'Cancelled' | 'Rejected'
+}
+type Response = Trade[]
+```
+````
+
+`endpoints/orders.md`
+
+````md
+# POST /api/orders
+
+Places an order and returns it with status `Working`. The response is a `Trade`, described in [trades.md](trades.md). Market orders fill a few seconds later.
+
+```ts
+interface NewOrder {
+  symbol: string
+  side: 'Buy' | 'Sell'
+  type: 'Market' | 'Limit'
+  quantity: number // whole shares, up to 250,000
+  limitPrice?: number // required for limit orders
+  desk: 'Cash Equities' | 'Event Driven' | 'Index Arb'
+}
+```
+
+Errors: 422 with `field` set to the input at fault, 404 for an unknown symbol.
+
+Afterwards, refresh `/api/trades`, `/api/positions` and `/api/limits`.
+
+# DELETE /api/orders/{id}
+
+Cancels the unfilled part of an order and returns the updated `Trade`. Confirm with the user first, using `ConfirmDialog`.
+
+Errors: 409 if it's already filled, cancelled or rejected, 404 for an unknown ID.
+````
+
+`endpoints/limits.md`
+
+````md
+# GET /api/limits
+
+Risk limits and how much of each is used. No inputs. Refresh every 10 seconds.
+
+```ts
+interface Limit {
+  id: string
+  name: string // "Energy sector"
+  used: number // can be higher than max, which is a breach
+  max: number
+}
+type Response = Limit[]
+```
+
+Show each one with `Meter`, which warns from 80% and marks a breach at 100%.
+````
 
 ### `sample-api/endpoints.ts`
 
 `readEndpoints()` reads all the files on every call, so an edit shows on the next request. For each endpoint it returns `method`, `path`, `file`, `summary` (the first sentence), `example` (the path with example values: the first value in backticks on the input's line, or else the sample's field of that name, or else `1`), `filters`, `samples` (the parsed `json` blocks) and `problem`.
 
-- Read each file line by line, keeping track of code blocks, so that a line such as `# GET /api/orders` in a shell example isn't a heading. People and agents write markdown in many ways, and nothing may disappear without a word: any heading with a method and an address counts, with or without backticks or words around it. Any block whose label starts with `json`, in any case and indentation, is a response, unless `request` is in the label. Windows line endings and a byte order mark are fine.
+- Read each file line by line, keeping track of code blocks, so that a line such as `# GET /api/orders` in a shell example isn't a heading. People and agents write markdown in many ways, and nothing may disappear without a word: any heading with a method and an address counts, with or without backticks or words around it. Anything from `?` on in its address is ignored. Any block whose label starts with `json`, in any case and indentation, is a response, unless `request` is in the label. Windows line endings and a byte order mark are fine.
 - The first sentence ends at a full stop followed by a space and a capital letter, but not after "U.S." or "incl.". It's empty if the description starts with a list or a table.
 - `problem` is a sentence about what's wrong: JSON that isn't valid, a block that looks like JSON but has no label, a code block that is never closed, a `GET` with neither JSON nor code, an address that doesn't start with `/api/` or has inputs like `:id`, or an endpoint described twice. Calling such an endpoint gives a 500 that names the file and the problem. The others keep working.
 - To find the endpoint for a request, a fixed path beats one with inputs.
-- With several samples, a `GET` picks the one for the values in the path: by the field named like the input, or `id` if the input ends the path, or else by any field. Look one level down too, for responses like `{ "data": { "id": 1 } }`. If none fits, it's a 404: "The sample data has no CP-999. See counterparties.md." Never return another record instead, because that looks like a bug in the app. One sample alone is for any value.
-- Filtering works as `adding-endpoints.md` says. Filters compare without regard to case, accept several values (`?region=EMEA,APAC`), but also match a value that has a comma in it, and apply to lists directly inside an object. An empty value doesn't filter, and nor does a field that no row has. Only inputs written as ``- `region` (query`` filter, because a real API ignores inputs it doesn't know. `limit`, `offset`, `page`, `pageSize` and `sort` never do, because a field can have the same name, such as a credit limit.
+- With several samples, a `GET` picks the one for the values in the path: by the field named like the input, or `id` if the input ends the path, or else by any field. Look one level down too, for responses like `{ "data": { "id": 1 } }`. If none fits, it's a 404: "The sample data has no CP-999. See counterparties.md." Never return another record instead, because that looks like a bug in the app. One sample alone is for any value. There are two exceptions. An input called `id` that isn't at the end of the path isn't compared with the sample's `id`, which is another record's. And an input that no sample mentions rules nothing out. That way `/api/counterparties/{id}/notes/{noteId}` works with samples that hold only the note. If a sample is a list, compare its first row. All of this is for `GET`. The others always answer with the first sample.
+- Filtering works as `adding-endpoints.md` says. Filters compare without regard to case, accept several values (`?region=EMEA,APAC`), but also match a value that has a comma in it, and apply to lists directly inside an object. An empty value doesn't filter, and nor does a field that no row has. If a field holds a list, any of its items can match. Only inputs written as ``- `region` (query`` filter, because a real API ignores inputs it doesn't know. `limit`, `offset`, `page`, `pageSize` and `sort` never do, because a field can have the same name, such as a credit limit.
 
 ### `sample-api/handler.ts`
 
 `handle(request, response, next)` works as a Vite middleware and with Node's own server.
 
 - Waits 150ms before each answer, so loading states are visible.
-- Sends JSON with `cache-control: no-store`. Errors are `{ "error": { "message", "field"? } }`. `POST` answers with 201, an endpoint without a response with 204, a malformed address or body with 400, and an address that isn't in the list with a 404 that names the request.
-- `/api` itself is `page.html`, with the endpoints filled in. It lists each one with its summary, file and any problem, and shows the response when opened, with lists over 5 rows shortened to 3. It only ever calls `GET` endpoints, so opening it can't place an order. For the others it shows the JSON from the file, or says to call it from the app. Build the page before sending the headers, or an error while reading the files stops the whole server.
-- On that page, each endpoint can be set to Normal, Empty (only a `GET` that returns a list), Slow (5 seconds) or Failing (a 500 that says "This is a test failure. Switch it off at /api."). Changed ones are highlighted in the warning colours, not amber, and a button sets all back to normal. The choices are kept in a session cookie called `sample-api` with the path `/`, so people sharing a preview don't affect each other. It holds JSON of the changed ones only, such as `{"GET /api/limits":"error"}`, with the values `empty`, `slow` and `error`. Accept it URL-encoded or plain, so that an agent without a browser can send it with `curl`.
+- Sends JSON with `cache-control: no-store`. Errors are `{ "error": { "message", "field"? } }`. `POST` answers with 201, an endpoint without a response with 204, a malformed address with 400, and an address that isn't in the list with a 404 that names the request. Only endpoints answered by code read the request body, and they answer 400 if it isn't JSON. The others ignore it, so a `POST` that sends nothing still works.
+- `/api` itself is `page.html`, with the endpoints filled in. It lists each one with its summary, file and any problem, and shows the response when opened, with lists over 5 rows shortened to 3, ending in "... and 417 more". Above the JSON are the status and the address it called. It only ever calls `GET` endpoints, so opening it can't place an order. For the others it shows the JSON from the file, or says to call it from the app. Build the page before sending the headers, or an error while reading the files stops the whole server.
+- On that page, each endpoint can be set to Normal, Empty (any `GET` that returns a list, or an object with lists directly inside it, such as price history), Slow (5 seconds) or Failing (a 500 that says "This is a test failure. Switch it off at /api."). Empty clears those lists and leaves the other fields alone. Whenever a filter or Empty shortens the only list in an object, a `total`, `totalCount` or `count` beside it follows. Each choice is a select with an accessible name such as "Response of GET /api/limits", and changing one calls an open response again. Changed ones are highlighted in the warning colours, not amber, and a button sets all back to normal. The choices are kept in a session cookie called `sample-api` with the path `/`, so people sharing a preview don't affect each other. It holds JSON of the changed ones only, such as `{"GET /api/limits":"error"}`, with the values `empty`, `slow` and `error`. Accept it URL-encoded or plain, so that an agent without a browser can send it with `curl`.
 - The page uses the theme's colours but has its own small style sheet, because it has to work without the app.
 
 ### `sample-api/plugin.ts` and `sample-api/server.ts`
 
-- The plugin reads `API_BASE_URL` with Vite's `loadEnv`. If it's set, `/api` is forwarded there with Vite's proxy. If not, the handler answers. Both work in `dev` and `preview`.
+- The plugin reads `API_BASE_URL` with Vite's `loadEnv`. If it's set, `/api` is forwarded there with Vite's proxy, with `changeOrigin: true`, so that the real API receives its own host name and not `localhost`. If not, the handler answers. Both work in `dev` and `preview`.
 - It defines `import.meta.env.VITE_SAMPLE_DATA`, which the app uses to show a "Sample data" badge.
 - Adding, editing or deleting an endpoint file reloads the app in the browser. Vite's `hotUpdate` hook covers all three, and `handleHotUpdate` only edits.
 - `server.ts` runs the handler with `node:http` alone, on `PORT` (default 4000) and `HOST` (default `localhost`).
@@ -1571,7 +1733,7 @@ The other files have no JSON block, because `data.ts` answers them. Each has the
 | Request | Answer |
 | --- | --- |
 | `GET /api/quotes` | `Quote[]` |
-| `GET /api/quotes/{symbol}/history?range=1D` | `PriceHistory`. 404 unknown symbol, 400 unknown range, both with `field` |
+| `GET /api/quotes/{symbol}/history?range=1D` | `PriceHistory`. 404 unknown symbol, 400 unknown range, both with `field`. `range` is optional and defaults to `1D`, which the page at `/api` relies on |
 | `GET /api/positions` | `Position[]` |
 | `GET /api/trades?symbol=HLDN` | `Trade[]`, newest first. `symbol` is optional |
 | `GET /api/limits` | `Limit[]` |
@@ -1653,11 +1815,12 @@ const holdings: Holding[] = [
 - A position closed today stays in the list with quantity 0, because its profit still counts. Keep every fill with its time and price, and work out today's from those since the previous close. When the close moves on, at 06:00 UTC, fills made after the new one still count.
 - A fill in the same direction averages the cost. One that flips the position from long to short, or back, takes the fill price.
 
-**Trades** are 420 generated orders, about 75 seconds apart going back from startup, numbered down from `T-104420`. Traders are A. Okafor, M. Lindqvist, R. Tanaka and S. Moreau. Instrument and desk are picked at random. Sizes are 100 to 12,000 shares, in hundreds. The newest 24 include working and partly filled ones, which never fill but can be cancelled. The rest are mostly filled, with about 6% cancelled and 5% rejected.
+**Trades** are 420 generated orders, about 75 seconds apart going back from startup, numbered down from `T-104420`. Traders are A. Okafor, M. Lindqvist, R. Tanaka and S. Moreau. Instrument and desk are picked at random. Sizes are 100 to 12,000 shares, in hundreds. The newest 24 include working and partly filled ones, which never fill but can be cancelled. Those are always limit orders, and so are about 40% of the rest. Partly filled ones have about a third of their shares filled. Every price is the instrument's price at that time. The rest are mostly filled, with about 6% cancelled and 5% rejected.
 
 **Orders** placed by the user start at `T-104421` with the trader "You".
 
 - They are checked in this order: symbol, side, type, desk, quantity, limit price. More than 250,000 shares is refused with "Orders above 250,000 shares need approval from the desk head.", so the demo has a business rule to show.
+- The other messages: "No instrument with the symbol XYZ.", "Choose buy or sell.", "Choose market or limit.", "Choose a desk.", "Enter a whole number of shares above zero.", "Enter a limit price above zero.", "No order with the ID T-1." and "This order is already filled.", with the order's own status in the last one. For price history, "Range must be one of 1D, 1W, 1M, 6M, 1Y."
 - After 6 seconds, a market order fills at the current price, and a limit order fills if the price allows. One that can't yet stays open until it does. Checking whenever orders or positions are read is enough, so no timer is needed. Only orders placed by the user change positions.
 
 **Limits.** `opening` is how full each limit is at startup. The maximum is worked out from that once, rounded to 50,000, so the demo always starts with one breach and two warnings:
@@ -1769,8 +1932,8 @@ Creates the router with the query client as context, `defaultPreload: 'intent'` 
 
 `OrderTicketProvider` around `AppShell` around the current screen.
 
-- Name "Desk Monitor". Navigation: Monitor `/`, Blotter `/blotter`, Components `/components`.
-- Commands: "New order", and every instrument by symbol, name and sector, with the extra keyword "held" if there's a position in it. Picking one opens it on the monitor and keeps the chart's time range.
+- Name "Desk Monitor". Navigation: Monitor `/`, Blotter `/blotter`, Components `/components`, with the Lucide icons `Activity`, `ListOrdered` and `Blocks`. "New order" has `Plus`.
+- Commands: "New order", and every instrument by symbol, name and sector, with the extra keyword "held" if there's a position in it. Picking one opens it on the monitor and keeps only the chart's time range: an open drawer closes and the filters reset. It adds a history entry, so Back returns to the earlier view.
 - Status: the "Sample data" badge, which opens `/api` in a new tab and is hidden on small screens, and the primary "New order" button.
 - Unknown addresses show "There's no screen at this address" with a link to the monitor.
 
@@ -1786,27 +1949,29 @@ URL: `symbol`, `desk` (of the selected row, because two desks can hold the same 
 └─────────────────────────────────────────┴──────────────────────────────────┘
 ```
 
-- `book-summary.tsx`: `StatStrip`. Large figures are shortened. The breach count is red above zero. Closed positions count towards P&L but not the number of positions.
-- `positions-panel.tsx`: `DataGrid` with symbol, name, desk, quantity, last, market value, day P&L and unrealised, sorted by market value, with totals. A filter for all, long or short. Selecting a row updates the chart. Double-click or Enter opens the drawer. While the drawer is open, it follows the selection. Row menu: open details, buy, sell. The selected row is the one with the URL's symbol and desk, or else the first with that symbol.
+Panes can't be dragged below these sizes: left column 420px wide, right column 320px wide, positions 160px tall, price 200px tall, and the other two 120px tall.
+
+- `book-summary.tsx`: `StatStrip`. Large figures are shortened. The breach count is followed by the number of limits, as in "1 of 7", and is red above zero. Closed positions count towards P&L but not the number of positions.
+- `positions-panel.tsx`: `DataGrid` with symbol, name, desk, quantity, last, market value, day P&L and unrealised, sorted by market value, with totals. A filter for all, long or short. Positions closed today (quantity 0) aren't shown, even under All. The totals, and the count beside the title ("18 open"), cover only the rows shown. Selecting a row updates the chart. Double-click or Enter opens the drawer. While the drawer is open, it follows the selection. Row menu: open details, buy, sell. The selected row is the one with the URL's symbol and desk, or else the first with that symbol.
 - `sector-panel.tsx`: signed `BarChart` of day P&L, by sector or desk, best first.
-- `price-panel.tsx`: last price, change, bid, ask and volume above a `TimeSeriesChart`, with a range picker. `1D` shows the previous close as a reference line. While another symbol or range loads, the previous chart stays up, dimmed. Once that load has failed, it mustn't come back during retries, or it would replace the error: when the data is a placeholder and `errorUpdateCount` is above zero, pass `QueryView` undefined data. While there is no symbol yet, the panel shows the state of the positions query, then of the quotes query.
+- `price-panel.tsx`: titled with the symbol and the company name beside it, or "Price" until there is a symbol. Last price, change (an amount with an arrow, and a percentage), bid, ask and volume above a `TimeSeriesChart`, with a range picker. Prices on the chart have two decimals. The time axis shows clock times for `1D` and days such as "22 Dec" for longer ranges, and the crosshair shows "22 Dec, 14:32". `1D` shows the previous close as a reference line. While another symbol or range loads, the previous chart stays up, dimmed. Once that load has failed, it mustn't come back during retries, or it would replace the error: when the data is a placeholder and `errorUpdateCount` is above zero, pass `QueryView` undefined data. While there is no symbol yet, the panel shows the state of the positions query, then of the quotes query.
 - `limits-panel.tsx`: one `Meter` per limit, fullest first.
-- `position-drawer.tsx`: tabs for a summary and the desk's trades in that symbol. Buy and Sell in the footer close it for good and open the order ticket filled in. If the ticket is opened from elsewhere, the drawer hides and comes back afterwards.
+- `position-drawer.tsx`: titled with the symbol, with the name and desk under it. Two tabs. The summary lists direction (Long, Short or Closed today), quantity, average cost, last price, market value, day P&L, unrealised P&L, return on cost (unrealised P&L as a percentage of quantity times average cost, ignoring the sign) and sector. The other tab has the desk's trades in that symbol, with their number in the tab: time, side, quantity, price and status, newest first. Buy and Sell in the footer close it for good and open the order ticket filled in. If the ticket is opened from elsewhere, the drawer hides and comes back afterwards.
 
 ### Order ticket: `features/order-ticket.tsx`
 
 `useOrderTicket()` returns `{ isOpen, open(prefill?) }`, and works from anywhere in the app. `prefill` can hold `symbol`, `side` and `desk`.
 
-- A small `Drawer` with side (Buy green, Sell red), instrument, desk, quantity (the buttons and arrow keys step by 100, but any whole number is allowed), order type, limit price for limit orders, and the estimated value. No endpoint lists the desks, so the three names are a constant.
+- A small `Drawer` with side (Buy green, Sell red), instrument, desk, quantity (the buttons and arrow keys step by 100, but any whole number is allowed), order type, limit price for limit orders (two decimals, in steps of 0.01), and the estimated value. Below the instrument it shows the current bid and ask. The estimate uses the limit price for limit orders, otherwise the ask for a buy and the bid for a sell, and is a dash until the quantity and price are known. No endpoint lists the desks, so the three names are a constant.
 - Missing fields show an error each. The API's errors show under the field they name, or as a toast if they name none. Focus goes to the first field with an error: on the next frame, the first element in the form with `aria-invalid="true"`. Changing a field clears its error.
 - While the order is being sent, the ticket can't be closed or replaced. Otherwise a refusal would go unseen.
 - On success it closes and shows a toast.
 
 ### Blotter: `routes/blotter.tsx`
 
-URL: `view` and `find`. `open` means Working and Partly filled, and `closed` means Cancelled and Rejected, labelled "Cancelled or rejected". The router reads `?find=104420` as a number, so accept numbers too. Changes replace the history entry.
+URL: `view` and `find`. `view` is `all` (the default), `open`, `filled` or `closed`. `open` means Working and Partly filled, and `closed` means Cancelled and Rejected, labelled "Cancelled or rejected". The router reads `?find=104420` as a number, so accept numbers too. Changes replace the history entry.
 
-- `DataGrid` of all orders, newest first, with "21 of 420 orders" beside the title.
+- `DataGrid` of all orders, newest first, with "21 of 420 orders" beside the title, in an `<output>`, so that screen readers hear it change. Its columns are time, order ID, side, symbol, name, type, quantity, filled, price, desk, trader and status, all sortable.
 - The search matches every word typed against order ID, side, symbol, name, desk and trader. While someone types, the box keeps its own text and copies it to the URL, which updates late. Reading it back would lose keystrokes. When focus leaves, or on Back and Forward, the box shows the URL's value again, so the Blotter link in the top bar also clears it.
 - Row menu: chart the symbol on the monitor, or cancel an open order. Cancelling asks first with `ConfirmDialog` ("Cancel order", "Keep order"), saying how many shares it stops.
 
@@ -1864,48 +2029,207 @@ Read the matching skill in `.claude/skills/` before you start:
 
 Each skill is a `SKILL.md` with `name` and `description` at the top. The description says when to use it, because that's all an agent sees before opening it.
 
-**use-components**: "Choose and combine the shared UI components in src/ui to build screens, dashboards, drawers, forms and tables. Use before writing any interface code in this repo."
+The skills, exact. Their tables of components and endpoints are shown as `release-ui` and `list-endpoints` write them.
 
-- A table of components between the lines `<!-- components:start -->` and `<!-- components:end -->`, which `release-ui` fills in. The lines go around the whole table, or the table won't display.
-- Where to look: the component's file for props, its demo for examples, `/components` to see them running.
-- Combinations, each pointing to an example in `src/app`, with a note to read those before replacing them: dashboard, list with details, form, row actions. Then a line on anything fetched: put `QueryView` around it, and show an `EmptyState` while a query has `enabled: false`, because it looks like it's loading forever.
-- Layout advice: give parents a height, `flush` panels around grids, one primary button per screen, Drawer before Dialog.
-- If a component almost fits, try props, then wrapping, then copying.
+`.claude/skills/use-components/SKILL.md`
 
-**call-endpoints**: "Look up the firm's API endpoints, with their inputs, outputs and errors, and call them from the app. Use before fetching or sending any data, and to add endpoints to the list."
+```md
+---
+name: use-components
+description: Choose and combine the shared UI components in src/ui to build screens, dashboards, drawers, forms and tables. Use before writing any interface code in this repo.
+---
 
-- A table of endpoints, each linking to its file in `endpoints/`. That way an agent reads only the ones it needs. `list-endpoints` writes it between the lines `<!-- endpoints:start -->` and `<!-- endpoints:end -->`.
-- `adding-endpoints.md`, for maintainers only: how to turn a list of endpoints and their JSON into files. All values must be invented.
-- How to add one to `queries.ts`, with an example, and the shape of errors.
-- If the app needs data that isn't listed, tell the builder. Never guess an endpoint or put made-up data in the app.
-- Most sample data is fixed, so lists don't change after a `POST`, and the errors in the files never happen, apart from a 404 for an unknown ID. Handle them anyway. Check each new screen with its endpoints empty, slow and failing at `/api`, then set them back.
-- Relative paths only. The dev server doesn't sign in to real endpoints, so after a 401, go back to sample data and tell the builder. Never put a token in the code.
-- The response type comes from the endpoint's file, or is written from its JSON and the notes below it. The files are described in section 9.
+# Use the shared components
 
-**customize-component**: "Change how a shared component from src/ui looks or behaves for one app. Use when props and wrapping can't do what the builder needs."
+Pick from this list, then open only the files you need:
 
-- Try props, then wrapping, then copying.
-- A copy goes in `src/custom/<file>.tsx`, is imported from `@custom/<file>`, changes nothing else, and starts with this comment, which the submit command reads:
+- `src/ui/<file>.tsx`: props, with notes on when to use each.
+- `src/ui/<file>.demo.tsx`: working examples to copy from.
 
-  ```ts
-  /**
-   * Customised from @ui/data-grid, version 0.1.0.
-   * Reason: rows need a second line for the settlement note.
-   */
-  ```
+<!-- components:start -->
+| Component | Import from | What it is |
+| --- | --- | --- |
+| AppShell | `@ui/app-shell` | Top bar with navigation, command bar and status, around the current screen. One per app. |
+| SplitView | `@ui/split-view` | Resizable panes, side by side or stacked, that remember their sizes. |
+| Panel | `@ui/panel` | Titled region with actions, a scrolling body and a footer. The main dashboard building block. |
+| Tabs | `@ui/tabs` | Switches between views of the same subject inside a panel or drawer. |
+| DataGrid | `@ui/data-grid` | Sortable, keyboard-driven table for any list of records. Handles thousands of rows. |
+| StatStrip | `@ui/stat-strip` | One compact row of labelled totals, such as day P&L and gross exposure. |
+| Delta | `@ui/delta` | A gain or loss with its sign and colour. |
+| Badge | `@ui/badge` | Short status word, such as Filled or Breach. |
+| QueryView | `@ui/query-view` | Shows loading, error, empty and loaded states for a TanStack Query result. |
+| TimeSeriesChart | `@ui/time-series-chart` | Line chart over time with a crosshair, for prices, P&L or exposure history. |
+| BarChart | `@ui/bar-chart` | Ranked horizontal bars that compare categories, including gains against losses. |
+| Meter | `@ui/meter` | How much of a limit is used, with warning and breach levels. |
+| Button | `@ui/button` | Button and IconButton, with variants, loading and tooltips. |
+| Menu | `@ui/menu` | Dropdown list of actions for a row or toolbar. |
+| Segmented | `@ui/segmented` | Picks one of two to six short options, such as a time range. |
+| CommandBar | `@ui/command-bar` | Keyboard search for screens, records and actions. Built into AppShell. |
+| Field | `@ui/field` | TextField, NumberField, SelectField and SwitchField, with labels, hints and errors. |
+| Drawer | `@ui/drawer` | Side sheet for details or a form, keeping the screen behind it in view. |
+| Dialog | `@ui/dialog` | Dialog, and ConfirmDialog for actions that are hard to undo. |
+| Toast | `@ui/toast` | Brief message that confirms an action or reports a failure. |
+<!-- components:end -->
 
-- Tell the builder that a copy stops receiving fixes. For Toast, change every import, because the provider and the hook share a context.
+To see them running, start `pnpm dev` and open `/components`.
 
-**submit-app**: "Check, package and send the finished app to App Studio for review. Use when the builder says submit, send for review, publish or that they're done."
+## Common combinations
 
-- Check that `HANDOFF.md` exists and compare the app with the request in it. Run `pnpm run submit`. If it fails, fix the cause, and never edit `ui-lock.json` or the scripts. Give the builder the preview link and mention copied components.
-- `--dry-run` checks everything without sending. If `STUDIO_URL` isn't set, say that nothing was sent. Never ask for the token in chat.
+The files named here belong to the example app. Read the ones you need before you replace it. The demos stay.
 
-`src/custom/README.md` says the folder holds changed copies and points to the skill.
+- **Dashboard:** `StatStrip` on top, then `SplitView` with a `Panel` in each pane. Example: `src/app/routes/index.tsx`.
+- **List with details:** `DataGrid` with `onOpen` showing a `Drawer`, and `Tabs` inside if there are several views. Example: `src/app/features/position-drawer.tsx`.
+- **Form:** `Drawer` with fields inside and buttons in `footer`, then a `Toast` on success. Example: `src/app/features/order-ticket.tsx`.
+- **Row actions:** `Menu` in the grid's `rowActions`, with `ConfirmDialog` before anything hard to undo. Example: `src/app/routes/blotter.tsx`.
+- **Anything fetched:** `QueryView` around it. A query with `enabled: false` looks like it is loading forever, so show an `EmptyState` until it can run.
+
+## Layout
+
+- Fill the screen. `Panel`, `DataGrid`, `Tabs` and the charts take the size of their parent, so give the parent a height (`h-full min-h-0`, or a `SplitPane`).
+- Use `flush` on a `Panel` that holds a `DataGrid`.
+- One `primary` button per screen. Toolbars use `size="sm"`.
+- Prefer a `Drawer` to a `Dialog`: the screen behind stays readable and usable. Keep `Dialog` for decisions that must interrupt.
+
+If a component almost fits, try its props, then wrap it. Copying it is the last resort: see the `customize-component` skill.
+```
+
+`.claude/skills/call-endpoints/SKILL.md`. An agent opens only the endpoint files it needs, so the list has to be enough to choose by. The files themselves are in section 9.
+
+````md
+---
+name: call-endpoints
+description: Look up the firm's API endpoints, with their inputs, outputs and errors, and call them from the app. Use before fetching or sending any data, and to add endpoints to the list.
+---
+
+# Call the endpoints
+
+Open only the files for the endpoints you need:
+
+<!-- endpoints:start -->
+| Endpoint | What it does | Details |
+| --- | --- | --- |
+| `GET /api/counterparties` | Firms we trade with, and how much of each one's credit limit is used | [counterparties.md](endpoints/counterparties.md) |
+| `GET /api/counterparties/{id}` | One counterparty with its contacts and latest notes | [counterparties.md](endpoints/counterparties.md) |
+| `POST /api/counterparties/{id}/notes` | Adds a note to a counterparty and returns it | [counterparties.md](endpoints/counterparties.md) |
+| `GET /api/limits` | Risk limits and how much of each is used | [limits.md](endpoints/limits.md) |
+| `POST /api/orders` | Places an order and returns it with status `Working` | [orders.md](endpoints/orders.md) |
+| `DELETE /api/orders/{id}` | Cancels the unfilled part of an order and returns the updated `Trade` | [orders.md](endpoints/orders.md) |
+| `GET /api/positions` | Every open position, one per desk and instrument, plus any closed today | [positions.md](endpoints/positions.md) |
+| `GET /api/quotes/{symbol}/history` | Past prices for one instrument, oldest first | [price-history.md](endpoints/price-history.md) |
+| `GET /api/quotes` | Latest price for every instrument the firm trades | [quotes.md](endpoints/quotes.md) |
+| `GET /api/trades` | Today's orders and trades, newest first | [trades.md](endpoints/trades.md) |
+<!-- endpoints:end -->
+
+If the app needs data that isn't listed, tell the builder. Don't guess an endpoint, and don't put made-up data in the app instead. To add endpoints for the template's maintainer, follow [adding-endpoints.md](adding-endpoints.md).
+
+## How to call them
+
+Put each endpoint in `src/app/queries.ts`, with a type for the response. Copy the type from its file, or write it from the JSON and the notes below it:
+
+```ts
+export const positionsQuery = queryOptions({
+  queryKey: ['positions'],
+  queryFn: ({ signal }) => fetchJson<Position[]>('/api/positions', { signal }),
+  refetchInterval: 5_000,
+})
+```
+
+Then use it with `useQuery(positionsQuery)` and show it with `QueryView`. For changes, use `useMutation` and invalidate the queries it affects.
+
+- Always use relative paths. The dev server answers `/api` with the JSON in these files, or forwards it to `API_BASE_URL` in `.env.local` if that is set.
+- Most sample data is fixed. After a `POST` the lists stay the same, and apart from a 404 for an unknown ID, the errors in the files never happen. That isn't a bug in the app, so handle them anyway and tell the builder what you couldn't try. Only orders behave like the real thing.
+- Open `/api` in the browser to see every response, and to make one empty, slow or failing. Check those three for each new screen, and set them back to normal afterwards. Without a browser, send the choice as a cookie, with `empty`, `slow` or `error`: `curl -H 'cookie: sample-api={"GET /api/limits":"error"}' localhost:5173/api/limits`.
+- The dev server doesn't sign in to real endpoints. If one returns 401, go back to the sample data and tell the builder. Never put a token in the code.
+- `fetchJson` in `src/app/lib/` throws a `RequestError` with `status`, `message` and sometimes `field`. Show `message` to the user, beside the field when there is one.
+
+Every error has the same shape:
+
+```json
+{ "error": { "message": "Choose a desk.", "field": "desk" } }
+```
+````
+
+`.claude/skills/customize-component/SKILL.md`. The submit command reads the comment at the top of each copy.
+
+````md
+---
+name: customize-component
+description: Change how a shared component from src/ui looks or behaves for one app. Use when props and wrapping can't do what the builder needs.
+---
+
+# Customise a component
+
+Work down this list and stop at the first one that does the job:
+
+1. **Props.** Read the component's file. Most accept `className`, and slots such as `actions`, `footer` or `cell`.
+2. **Wrap it.** Make a component in `src/app/` that uses the shared one and adds to it.
+3. **Copy it.** Only when the inside of the component has to change.
+
+## Copying
+
+1. Copy `src/ui/<file>.tsx` to `src/custom/<file>.tsx`. Its imports use `@ui/...`, so they keep working.
+2. Put this at the very top, with the version from `src/ui/components.json`:
+
+   ```ts
+   /**
+    * Customised from @ui/data-grid, version 0.1.0.
+    * Reason: rows need a second line for the settlement note.
+    */
+   ```
+
+3. Make the change, and nothing else. Reviewers read the difference from the original.
+4. Import it from `@custom/<file>` where it's needed. Leave other screens on the shared version. `Toast` is the exception: its provider and `useToast` have to come from the same file, so change the import in `src/main.tsx` and everywhere `useToast` is used.
+
+`pnpm run submit` reads that comment and fails without it.
+
+A copy stops receiving library fixes. Tell the builder this when you make one. After `pnpm run update-ui`, compare any copies the command lists with their new originals.
+
+Never edit `src/ui/`, even for a small fix. If a shared component has a bug, tell the builder so it can be fixed for everyone.
+````
+
+`.claude/skills/submit-app/SKILL.md`
+
+```md
+---
+name: submit-app
+description: Check, package and send the finished app to App Studio for review. Use when the builder says submit, send for review, publish or that they're done.
+---
+
+# Submit the app
+
+1. Check that `HANDOFF.md` exists. It holds the project ID that links the submission to the original request. If it's missing, ask the builder to paste the handoff again.
+2. Compare the app with the request in `HANDOFF.md`. Tell the builder about anything missing before you send it.
+3. Set every endpoint at `/api` back to normal and look at each screen once more.
+4. Run `pnpm run submit`. It will:
+   - check types, lint and build
+   - confirm `src/ui/` is unchanged
+   - list customised components and the endpoints used, and warn about any that aren't in the endpoint list
+   - package the source, without `.env` files, and send it
+5. If it fails, fix the cause and run it again. Don't change `ui-lock.json` or the scripts to get past a check.
+6. Give the builder the preview link, and mention any customised components, since reviewers will look at those first. Mention endpoints that aren't in the list too, because those parts of the preview will show an error.
+
+To check everything without sending, run `pnpm run submit --dry-run`.
+
+If `STUDIO_URL` isn't set, the command leaves the package in `.submission/` and says so. Tell the builder it hasn't been sent. The address and token go in `.env.local`, which the builder fills in. Never ask for the token in chat.
+```
+
+`src/custom/README.md`
+
+```md
+# Customised components
+
+Changed copies of shared components for this app. Empty until one is needed.
+
+Each file starts with a comment naming the original, its version and the reason for the change. The steps are in `.claude/skills/customize-component/SKILL.md`.
+```
 
 ## 12. Scripts and formats
 
 Plain Node modules with no dependencies. Errors the user can fix are thrown as a `Stop` and printed as a message, without a stack trace.
+
+The tables in the skills sit between two comment lines, such as `<!-- components:start -->` and `<!-- components:end -->`. The lines go around the whole table, or it won't display. `lib/project.mjs` replaces what is between them for both `release-ui` and `list-endpoints`.
+
+`lib/tar.mjs` writes the ustar format. A path over 100 bytes is split at a slash between the name and prefix fields, and one that still doesn't fit stops the command instead of being cut.
 
 ### `pnpm run submit [--dry-run]`
 
@@ -1916,15 +2240,15 @@ Plain Node modules with no dependencies. Errors the user can fix are thrown as a
 5. Builds into `.submission/build`, then runs `pnpm run check`. The build goes first because it writes `routeTree.gen.ts`. Output is shown only if one fails.
 6. Packages `src`, `public`, `index.html`, `package.json`, `pnpm-lock.yaml` and `HANDOFF.md`, plus the manifest as `submission.json`, into `.submission/<project>.tgz`. Never `.env` files, the scripts, the skills or `sample-api`.
 7. Prints the number of files, the endpoints used and the copied components, and warns about endpoints that aren't in the skill's list.
-8. Sends it, unless it's a dry run or `STUDIO_URL` isn't set, and prints the version and preview link.
+8. Sends it, unless it's a dry run or `STUDIO_URL` isn't set, and prints the version and preview link. The `Authorization` header is left out if there is no `STUDIO_TOKEN`, and `STUDIO_URL` may end in a slash. If the server can't be reached, it stops with "Couldn't reach {STUDIO_URL}" and the reason. If the server refuses, or its answer has no `previewUrl`, it stops with the status and the server's message.
 
-Used components and endpoints are found by searching `src/app` and `src/custom` for `from '@ui/...'` and `/api/...`, without the comments. Only files listed in `components.json` count as components. Inserted values become `{}`, as in `/api/quotes/{}/history`, and anything after `?` is dropped. Then each address is matched with the endpoint list, part by part, so `/api/quotes/HLDN/history`, `'/api/orders/' + id` and `` `/api/trades${query}` `` are written like the endpoint they call. Insertions can be nested, so count braces instead of using a pattern.
+Used components and endpoints are found by searching `src/app` and `src/custom` for `from '@ui/...'` and `/api/...`, without the comments. Only files listed in `components.json` count as components. Inserted values become `{}`, as in `/api/quotes/{}/history`, and anything after `?` is dropped. Then each address is matched with the endpoint list, part by part, so `/api/quotes/HLDN/history`, `'/api/orders/' + id` and `` `/api/trades${query}` `` are written like the endpoint they call. Insertions can be nested, so count braces instead of using a pattern. Try fixed paths before ones with inputs. An inserted value may also stand for a fixed part, as in `` `/api/${kind}` ``: list that as `/api/{}`, without a warning if any endpoint could fit. Only an address at the start of a string counts. When removing comments, `/*` inside a string, such as `image/*`, doesn't start one, or the code after it would be skipped.
 
 The **hash** has to be the same everywhere, so it's defined exactly. It's the SHA-256 of a text with one line per file: the path from the project root with forward slashes, a space, and the SHA-256 of the contents. Lines are sorted by path in character order and joined with `\n`, with none at the end. In the contents, `\r\n` counts as `\n`, because Git changes line endings on Windows. Hidden files such as `.DS_Store` are left out. `ui-lock.json` is `{ "version", "hash" }`.
 
 ### `pnpm run update-ui [--discard-edits]`
 
-Fetches `main` from the Git remote `template`, or `origin` if there isn't one. Then it restores `src/ui`, `ui-lock.json`, the use-components and call-endpoints skills and `sample-api` from it, staged and in the working tree. It stops if `src/ui` has been edited, or if the call-endpoints skill or `sample-api` has changes that aren't committed, unless `--discard-edits` is given, which also removes files that were added there. Check both before stopping, and name all the edits in one message, because the option erases them all. With the option, name them again while discarding. It names any package the new version needs and this app doesn't have. Afterwards it lists copies in `src/custom` that came from an older version.
+Fetches `main` from the Git remote `template`, or `origin` if there isn't one. Then it restores `src/ui`, `ui-lock.json`, the use-components and call-endpoints skills and `sample-api` from it, staged and in the working tree. It stops if `src/ui` has been edited, or if the call-endpoints skill or `sample-api` has changes that aren't committed, unless `--discard-edits` is given, which also removes files that were added there. Check both before stopping, and name all the edits in one message, because the option erases them all. With the option, name them again while discarding. It names any package the new version needs and this app doesn't have. At the end it says which version it is and where it came from, such as "Shared components match origin (https://...), version 0.1.0.", because `origin` may be the app's own repo. With neither remote, it stops and says to run `git remote add template <address>`. Afterwards it lists copies in `src/custom` that came from an older version.
 
 ### `pnpm run release-ui`
 
@@ -1932,26 +2256,49 @@ For maintainers, after changing `src/ui`. Checks that every component listed exi
 
 ### `pnpm run list-endpoints`
 
-For maintainers, after changing an endpoint file. Lists every `problem`, every endpoint without a first sentence, and every file without an endpoint heading, and stops if there are any. Hidden files are ignored. Otherwise it writes the list in the call-endpoints skill. With `--check`, which `pnpm run check` uses, it changes nothing and fails if the list is out of date.
+For maintainers, after changing an endpoint file. Lists every `problem`, every endpoint without a first sentence, and every file without an endpoint heading, and stops if there are any. Only `.md` files are read, so any other file there is reported too, except hidden ones. Otherwise it writes the list in the call-endpoints skill. With `--check`, which `pnpm run check` uses, it changes nothing and fails if the list is out of date.
 
-### Formats
+### Documents for people
 
-`docs/formats.md` explains these to the people building the website and server. `docs/handoff-example.md` is a full example.
+`docs/formats.md` is for the people who build the website and the server (exact). In the manifest, `dependencies` leaves out `devDependencies`.
 
-**Component list**, repo to website: `src/ui/components.json`.
+````md
+# What the website and server need to agree on
 
-**Handoff**, website to repo: Markdown that starts like this, then has the builder's request word for word, the import line of each picked component, a note that they're references and not limits, and four steps: save this as `HANDOFF.md`, follow `AGENTS.md`, build and show it, submit when told.
+This repo is one of three parts. The website creates handoffs, and the server receives submissions and hosts previews. Both live elsewhere. These three formats connect them, and previews use the same sample data as builders.
 
-```md
----
-project: PRJ-0142
-name: Energy limit watch
-template: 0.1.0
-components: [data-grid, meter, drawer, toast]
----
+## 1. Component list: repo to website
+
+`src/ui/components.json` lists every shared component. The website's picker reads it, so names and versions always match.
+
+```json
+{
+  "version": "0.1.0",
+  "components": [{ "name": "DataGrid", "file": "data-grid", "group": "Data", "summary": "..." }]
+}
 ```
 
-**Submission**, repo to server: `POST {STUDIO_URL}/api/submissions` with `Authorization: Bearer {STUDIO_TOKEN}` and a multipart body with two file parts: `package`, the `.tgz`, whose paths start at the project root, and `manifest`, as `application/json`:
+`file` is the import path: `@ui/data-grid`.
+
+## 2. Handoff: website to repo
+
+Markdown that the builder pastes into their AI agent. The agent saves it as `HANDOFF.md`. There is a full example in `handoff-example.md`.
+
+The block at the top is read by the submit command:
+
+- `project` (required): the ID that links the submission to the request
+- `name` (required): the app's name
+- `template`: the version in `components.json` when the handoff was made. The command warns if this copy has a different one
+- `components`: files the builder picked, such as `[data-grid, meter]`
+
+The website fills in the rest from a fixed layout. The builder's description goes in word for word.
+
+## 3. Submission: repo to server
+
+`POST {STUDIO_URL}/api/submissions`, with `Authorization: Bearer {STUDIO_TOKEN}` and a multipart body:
+
+- `manifest`: a file part with JSON, described below
+- `package`: a `.tgz` of the source, with the same manifest inside as `submission.json`. Paths start at the project root, with no folder around them
 
 ```json
 {
@@ -1970,13 +2317,143 @@ components: [data-grid, meter, drawer, toast]
 }
 ```
 
-`dependencies` is copied from `package.json`, without `devDependencies`. `files` lists everything in the package except `submission.json`.
+- `uiHash`: the SHA-256 of a text with one line per file in `src/ui`: its path from the project root, a space and the SHA-256 of its contents. Lines are sorted by path in character order and joined with `\n`, with none at the end. Windows line endings count as `\n`, and files whose name starts with a dot are left out
+- `endpoints`: values filled in by the app become `{}`, as in `/api/quotes/{}/history`
+- `files`: everything in the package except `submission.json`
 
 Success is `201` with `{ "version": "v3", "previewUrl": "https://..." }`. A refusal is `4xx` with `{ "error": { "message": "..." } }`.
 
-**What the server must do itself.** A builder can change anything in their own copy, so the checks here are only for quick feedback. The server has to compare the hashes again, build with its own config and an approved package list, never run the submission's scripts, work out endpoints and copied components from the source, serve each version from its own address with access to nothing but `/api`, which goes to the sample API, and tie each approval to one exact version. Builders can't approve their own work.
+## Sample data in previews
 
-**Sample data in previews.** An approver should see what the builder saw, so the server runs `node sample-api/server.ts` and forwards `/api` on each preview's address to it. That needs no packages, only the folders `sample-api/` and `.claude/skills/call-endpoints/` from the server's own copy of the template, never from a submission. Orders are kept in memory and shared by everyone using that copy, so run one per preview to keep them apart. It has no sign-in of its own.
+An approver should see what the builder saw, so previews answer `/api` from this repo's sample API. It needs Node 22.18 or newer, no packages, and two folders in the same places as here: `sample-api/` and `.claude/skills/call-endpoints/`.
+
+```sh
+PORT=4000 HOST=0.0.0.0 node sample-api/server.ts
+```
+
+- Take both folders from your own copy of the template, never from a submission. They aren't part of one.
+- Forward `/api` on each preview's address to it, including the page at `/api` itself.
+- Orders placed in a preview are kept in memory until it restarts, and everyone using that copy sees them. Run one per preview to keep them apart.
+- There is no sign-in. Keep it behind the preview's own.
+
+## What the server must do itself
+
+A builder can change anything in their own copy, so the checks in the submit command are for fast feedback, not security. The server should:
+
+- compare the hashes of the uploaded files with the manifest, and `uiHash` with the released version
+- build with its own Vite config and approved package list, and never run the submission's scripts or config
+- work out the endpoints and customised components again from the source
+- serve each version from its own address, block calls to anything but `/api`, and forward `/api` to the sample API
+- tie an approval to one exact version, and stop builders approving their own work
+````
+
+`docs/handoff-example.md` is a full handoff to try (exact):
+
+```md
+---
+project: PRJ-0142
+name: Energy limit watch
+template: 0.1.0
+components: [data-grid, meter, drawer, toast]
+---
+
+# Build this app
+
+## Request
+
+Our risk team watches the energy sector limit all day. Show how much of the limit is used, the energy positions that make it up, and let someone open a position to see its trades. Make it obvious when we're close to the limit. They also want to place an order to reduce a position without leaving the screen.
+
+## Components to start from
+
+- DataGrid: `import { DataGrid } from '@ui/data-grid'`
+- Meter: `import { Meter } from '@ui/meter'`
+- Drawer: `import { Drawer } from '@ui/drawer'`
+- Toast: `import { useToast } from '@ui/toast'`
+
+These are references, not limits. Use anything else in the library that fits better.
+
+## How to work
+
+1. Save this whole message as `HANDOFF.md`.
+2. Follow `AGENTS.md` and the skills it lists.
+3. Build the app, show it to me and make the changes I ask for.
+4. When I say "submit", follow the `submit-app` skill.
+```
+
+`README.md` (exact):
+
+````md
+# App Studio template
+
+A starting point for building internal apps with an AI agent. It comes with 20 shared components, sample trading data, instructions the agent follows, and a command that sends the finished app for review.
+
+## Try it
+
+You need Node 22.18 or newer and pnpm.
+
+```sh
+pnpm install
+pnpm dev
+```
+
+Open http://localhost:5173:
+
+- **Monitor**: an example dashboard with positions, prices, P&L and risk limits
+- **Blotter**: the day's orders, with search and cancelling
+- **Components**: every shared component, with working examples
+- **Sample data**, in the top bar: every endpoint and what it returns. Any of them can be made empty, slow or failing
+
+All companies, prices and trades are made up. Press `Ctrl+K` to jump to anything.
+
+## How it's used
+
+1. On the App Studio website, pick components, describe the app and copy the handoff.
+2. Clone this repo, open your AI agent in it and paste the handoff.
+3. Ask for changes until you're happy.
+4. Say "submit". The agent runs `pnpm run submit`, which checks the app and sends it for a live preview and approval.
+
+The website and preview server live in their own repos. [docs/formats.md](docs/formats.md) describes what passes between them, and [docs/handoff-example.md](docs/handoff-example.md) is a handoff to try.
+
+## What's inside
+
+| Folder | Contents |
+| --- | --- |
+| `src/app/` | The app. The example here gets replaced |
+| `src/ui/` | Shared components and theme. Not edited |
+| `src/custom/` | Copies of shared components changed for one app |
+| `sample-api/` | Answers `/api` with made-up data |
+| `.claude/skills/`, `AGENTS.md` | Instructions for the AI agent, including the list of endpoints |
+| `scripts/` | Submitting and updating |
+
+[BLUEPRINT.md](BLUEPRINT.md) describes the whole project in enough detail to rebuild it.
+
+## Sample data
+
+Builders see their app working before they submit it, because the dev server answers every endpoint with made-up data. The answers come from the `call-endpoints` skill in `.claude/skills/`, where each endpoint has a heading and the JSON it returns. The agent reads the same files, so what it builds matches what the screen shows. Prices, positions and orders are worked out in code instead, so that they move.
+
+To add your endpoints, give your agent a list of them with the JSON each one returns, and say:
+
+> Add these endpoints to the list. Follow `.claude/skills/call-endpoints/adding-endpoints.md`.
+
+Everything in the skill ends up in every clone and preview, so only put made-up values in it.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Runs the app with sample data |
+| `pnpm run check` | Checks types, lint and the endpoint list |
+| `pnpm run build` | Builds for production |
+| `pnpm run submit` | Checks, packages and sends the app. Add `--dry-run` to skip sending |
+| `pnpm run update-ui` | Replaces the shared components, endpoint list and sample API with the template's latest version |
+| `pnpm run release-ui` | For template maintainers, after changing `src/ui/` |
+| `pnpm run list-endpoints` | For template maintainers, after changing an endpoint |
+| `pnpm run sample-api` | Runs the sample data by itself, for a preview server |
+
+To use real endpoints or send submissions, copy `.env.example` to `.env.local` and fill it in.
+
+`update-ui` reads from the Git remote called `template`, or `origin` if there isn't one. If `origin` is your app's own repo, run `git remote add template <address>` once.
+````
 
 ## 13. Build order and final checks
 
